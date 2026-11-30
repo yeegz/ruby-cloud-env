@@ -200,6 +200,19 @@ describe Google::Cloud::Env::ComputeMetadata do
         end
         assert_equal :confirmed, compute_metadata.existence_immediate
       end
+
+      it "sets existence to no on ConnectionFailed when warmup is disabled" do
+        compute_metadata.warmup_time = nil
+        compute_metadata.connection.adapter :test do |stub|
+          stub.get "/computeMetadata/v1/project/project-id" do |_env|
+            raise Faraday::ConnectionFailed
+          end
+        end
+        assert_raises Google::Cloud::Env::MetadataServerNotResponding do
+          compute_metadata.lookup_response "project/project-id"
+        end
+        assert_equal :no, compute_metadata.existence_immediate
+      end
     end
   end
 
@@ -374,6 +387,29 @@ describe Google::Cloud::Env::ComputeMetadata do
         end
       end
       assert_equal :confirmed, compute_metadata.ensure_existence
+    end
+
+    it "returns :confirmed if ping succeeds when warmup is disabled" do
+      compute_metadata.warmup_time = nil
+      compute_metadata.connection.adapter :test do |stub|
+        stub.get "" do |_env|
+          [200, flavor_header, "computeMetadata/\n"]
+        end
+      end
+      assert_equal :confirmed, compute_metadata.ensure_existence
+    end
+
+    it "raises MetadataServerNotResponding when warmup is disabled and ping fails" do
+      compute_metadata.warmup_time = nil
+      compute_metadata.connection.adapter :test do |stub|
+        stub.get "" do |_env|
+          raise Faraday::ConnectionFailed
+        end
+      end
+      assert_raises Google::Cloud::Env::MetadataServerNotResponding do
+        compute_metadata.ensure_existence
+      end
+      assert_equal :no, compute_metadata.existence_immediate
     end
 
     it "raises a non-transient error" do
